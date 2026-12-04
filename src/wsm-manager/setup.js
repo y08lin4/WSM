@@ -2,11 +2,15 @@
 // First-time setup. The user picks a runtime, presses Install (which is also the acceptance of
 // Apple's license, stated right above the button) and watches progress.
 // Every technical step (download, disks, installer, macOS first boot) happens out of sight.
+//
+// User-visible text goes through WSM.i18n (see i18n.js): t(key, english) returns the translation
+// for the chosen language and falls back to the English default in the second argument.
 const API = location.origin;
 const pane = document.getElementById("pane");
 const steps = ["welcome", "runtime", "review", "install"];
 const S = { step: "welcome", runtime: "full", accepted: false, env: null, timer: null, shown: 0 };
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const t = (key, english, vars) => WSM.i18n.t(key, english, vars);
 
 async function api(path, opts) { const r = await fetch(API + path, opts); try { return await r.json(); } catch { return {}; } }
 const gb = (b) => (b / 1e9).toFixed(1).replace(/\.0$/, "") + " GB";
@@ -65,28 +69,28 @@ const VIEWS = {
         <span class="orbit two"><i></i></span>
         <img src="/ui/wsm.png" alt="" />
       </div>
-      <h2>Mac apps, at home on Windows</h2>
-      <p class="lede">WSM quietly adds a macOS runtime to this PC. Install a Mac app once and it opens like any Windows app.</p>
+      <h2>${t("wizard.welcomeTitle", "Mac apps, at home on Windows")}</h2>
+      <p class="lede">${t("wizard.welcomeLede", "WSM quietly adds a macOS runtime to this PC. Install a Mac app once and it opens like any Windows app.")}</p>
       <div class="features">
-        <div class="feature"><div class="fi">${ICON.window}</div><b>Its own window</b><span>Each app on your desktop, never a Mac screen.</span></div>
-        <div class="feature"><div class="fi">${ICON.start}</div><b>Start and taskbar</b><span>Desktop icons, Start entries, pin to the taskbar.</span></div>
-        <div class="feature"><div class="fi">${ICON.moon}</div><b>Rests when idle</b><span>Sleeps when you're done, wakes in seconds.</span></div>
+        <div class="feature"><div class="fi">${ICON.window}</div><b>${t("wizard.featureWindowTitle", "Its own window")}</b><span>${t("wizard.featureWindowBody", "Each app on your desktop, never a Mac screen.")}</span></div>
+        <div class="feature"><div class="fi">${ICON.start}</div><b>${t("wizard.featureStartTitle", "Start and taskbar")}</b><span>${t("wizard.featureStartBody", "Desktop icons, Start entries, pin to the taskbar.")}</span></div>
+        <div class="feature"><div class="fi">${ICON.moon}</div><b>${t("wizard.featureIdleTitle", "Rests when idle")}</b><span>${t("wizard.featureIdleBody", "Sleeps when you're done, wakes in seconds.")}</span></div>
       </div>`;
-    foot(["Get started", () => go("runtime"), true]);
+    foot([t("wizard.getStarted", "Get started"), () => go("runtime"), true]);
   },
 
   runtime() {
     pane.innerHTML = `
-      <h2>Choose a runtime</h2>
-      <p class="lede">You can change this later in Settings.</p>
-      <div class="choices" role="radiogroup" aria-label="Runtime">
-        <button class="choice" role="radio" data-v="full"><span class="dot"></span><span><b>Full compatibility <em class="tag">Recommended</em></b><span>Every macOS framework and service. Runs the widest range of apps. Uses about 5 GB of memory while Mac apps are open.</span></span></button>
-        <button class="choice" role="radio" data-v="light" disabled><span class="dot"></span><span><b>Lightweight <em class="tag">Later</em></b><span>Starts faster and uses less memory, for apps that need less of macOS.</span></span></button>
+      <h2>${t("wizard.runtimeTitle", "Choose a runtime")}</h2>
+      <p class="lede">${t("wizard.runtimeLede", "You can change this later in Settings.")}</p>
+      <div class="choices" role="radiogroup" aria-label="${t("settings.modeAria", "Runtime")}">
+        <button class="choice" role="radio" data-v="full"><span class="dot"></span><span><b>${t("wizard.fullTitle", "Full compatibility")} <em class="tag">${t("wizard.fullTag", "Recommended")}</em></b><span>${t("wizard.fullBody", "Every macOS framework and service. Runs the widest range of apps. Uses about 5 GB of memory while Mac apps are open.")}</span></span></button>
+        <button class="choice" role="radio" data-v="light" disabled><span class="dot"></span><span><b>${t("wizard.lightTitle", "Lightweight")} <em class="tag">${t("wizard.lightTag", "Later")}</em></b><span>${t("wizard.lightBody", "Starts faster and uses less memory, for apps that need less of macOS.")}</span></span></button>
       </div>`;
     const sync = () => pane.querySelectorAll(".choice").forEach((c) => c.setAttribute("aria-checked", String(c.dataset.v === S.runtime)));
     pane.querySelectorAll(".choice").forEach((c) => (c.onclick = () => { S.runtime = c.dataset.v; sync(); }));
     sync();
-    foot(["Continue", () => go("review"), true], ["Back", () => go("welcome")]);
+    foot([t("wizard.continue", "Continue"), () => go("review"), true], [t("wizard.back", "Back"), () => go("welcome")]);
   },
 
   async review() {
@@ -96,23 +100,21 @@ const VIEWS = {
     const lowSpace = typeof e.free_bytes === "number" && e.free_bytes < (e.disk_needed_bytes || 40e9);
     const whpxUnavailable = e.whpx_ready === false;
     pane.innerHTML = `
-      <h2>Ready when you are</h2>
+      <h2>${t("wizard.reviewTitle", "Ready when you are")}</h2>
       <p class="lede">${reuse
-        ? "Everything needed is already on this PC, so nothing will be downloaded."
-        : "The runtime is downloaded directly from Apple."}</p>
+        ? t("wizard.reviewReuse", "Everything needed is already on this PC, so nothing will be downloaded.")
+        : t("wizard.reviewDownload", "The runtime is downloaded directly from Apple.")}</p>
       <dl class="facts">
-        <div class="fact"><dt>Runtime</dt><dd>${e.macos_name || "macOS Tahoe"}</dd></div>
-        <div class="fact"><dt>Download</dt><dd>${reuse ? "Nothing" : gb(e.download_bytes || 0)}</dd></div>
-        <div class="fact"><dt>Space needed</dt><dd>About ${gb(e.disk_needed_bytes || 40e9)} on ${e.drive || "F:"}</dd></div>
-        <div class="fact"><dt>Free space</dt><dd>${e.free_bytes ? gb(e.free_bytes) : "—"}</dd></div>
+        <div class="fact"><dt>${t("wizard.reviewRuntimeLabel", "Runtime")}</dt><dd>${e.macos_name || "macOS Tahoe"}</dd></div>
+        <div class="fact"><dt>${t("wizard.reviewDownloadLabel", "Download")}</dt><dd>${reuse ? t("wizard.reviewNothing", "Nothing") : gb(e.download_bytes || 0)}</dd></div>
+        <div class="fact"><dt>${t("wizard.reviewSpaceLabel", "Space needed")}</dt><dd>${t("wizard.reviewSpaceValue", "About {size} on {drive}", { size: gb(e.disk_needed_bytes || 40e9), drive: e.drive || "F:" })}</dd></div>
+        <div class="fact"><dt>${t("wizard.reviewFreeLabel", "Free space")}</dt><dd>${e.free_bytes ? gb(e.free_bytes) : "—"}</dd></div>
       </dl>
       <p class="fine" id="storage-path"></p>
-      <button class="btn quiet" id="choose-storage" type="button">Choose storage location…</button>
-      <p class="lede">Takes about ${e.minutes || 45} minutes. Keep using your PC meanwhile; keep it plugged in and awake.</p>
-      <p class="fine">By selecting Install you agree to Apple's
-        <a href="https://www.apple.com/legal/sla/" target="_blank" rel="noopener">macOS Software License Agreement</a>.
-        WSM downloads macOS directly from Apple and never redistributes it.</p>`;
-    document.getElementById("storage-path").textContent = `Runtime storage: ${e.storage_path || e.drive || "Default location"}`;
+      <button class="btn quiet" id="choose-storage" type="button">${t("wizard.chooseStorage", "Choose storage location…")}</button>
+      <p class="lede">${t("wizard.timeEstimate", "Takes about {minutes} minutes. Keep using your PC meanwhile; keep it plugged in and awake.", { minutes: e.minutes || 45 })}</p>
+      <p class="fine">${t("wizard.licenseNote", "By selecting Install you agree to Apple's <a href=\"https://www.apple.com/legal/sla/\" target=\"_blank\" rel=\"noopener\">macOS Software License Agreement</a>. WSM downloads macOS directly from Apple and never redistributes it.")}</p>`;
+    document.getElementById("storage-path").textContent = t("wizard.storagePath", "Runtime storage: {path}", { path: e.storage_path || e.drive || t("wizard.defaultLocation", "Default location") });
     document.getElementById("choose-storage").onclick = async (event) => {
       event.currentTarget.disabled = true;
       const result = await api("/api/setup/storage", { method: "POST" });
@@ -128,25 +130,25 @@ const VIEWS = {
     };
     if (whpxUnavailable) {
       const warning = document.createElement("div"); warning.className = "err";
-      warning.textContent = "Windows Hypervisor Platform is not available. Turn it on in Windows Features and restart Windows. If it still does not work, check virtualization in BIOS/UEFI and ensure the Windows hypervisor can start.";
+      warning.textContent = t("wizard.whpxWarning", "Windows Hypervisor Platform is not available. Turn it on in Windows Features and restart Windows. If it still does not work, check virtualization in BIOS/UEFI and ensure the Windows hypervisor can start.");
       pane.appendChild(warning);
     }
-    foot(["Install", () => { S.accepted = true; startInstall(); }, true, lowSpace || whpxUnavailable],
-         ...(whpxUnavailable ? [["Check again", async () => { S.env = null; await go("review"); }]] : []),
-         ["Back", () => go("runtime")]);
+    foot([t("wizard.install", "Install"), () => { S.accepted = true; startInstall(); }, true, lowSpace || whpxUnavailable],
+         ...(whpxUnavailable ? [[t("wizard.checkAgain", "Check again"), async () => { S.env = null; await go("review"); }]] : []),
+         [t("wizard.back", "Back"), () => go("runtime")]);
   },
 
   install() {
     pane.innerHTML = `
-      <h2>Installing the macOS runtime</h2>
-      <p class="lede">You can close this window. Installation carries on in the background.</p>
+      <h2>${t("wizard.installTitle", "Installing the macOS runtime")}</h2>
+      <p class="lede">${t("wizard.installLede", "You can close this window. Installation carries on in the background.")}</p>
       <div class="install">
         <div class="big-ring">
           <svg viewBox="0 0 184 184"><circle class="track" cx="92" cy="92" r="85"/><circle class="fill" id="ring" cx="92" cy="92" r="85"/></svg>
-          <div class="num"><div><b id="pct">0%</b><small id="eta">Starting</small></div></div>
+          <div class="num"><div><b id="pct">0%</b><small id="eta">${t("wizard.starting", "Starting")}</small></div></div>
         </div>
         <ol class="phases" id="phases">
-          ${PHASES.map((p) => `<li data-at="${p.at}"><span class="pi">${CHECK}</span>${p.name}</li>`).join("")}
+          ${PHASES.map((p) => `<li data-at="${p.at}"><span class="pi">${CHECK}</span>${p.name()}</li>`).join("")}
         </ol>
       </div>
       <div class="detail" id="detail"></div>
@@ -165,19 +167,20 @@ const VIEWS = {
         <svg viewBox="0 0 120 120"><path d="M36 62l16 16 34-36"/></svg>
         <span class="burst">${bits}</span>
       </div>
-      <h2>You're all set</h2>
-      <p class="lede">The macOS runtime is ready. Open any .dmg, .pkg or .zip, or drop it on WSM, and it installs with an icon on your Desktop.</p>`;
-    foot(["Open WSM", () => (location.href = "/"), true]);
+      <h2>${t("wizard.doneTitle", "You're all set")}</h2>
+      <p class="lede">${t("wizard.doneLede", "The macOS runtime is ready. Open any .dmg, .pkg or .zip, or drop it on WSM, and it installs with an icon on your Desktop.")}</p>`;
+    foot([t("wizard.openWsm", "Open WSM"), () => (location.href = "/"), true]);
   },
 };
 
 // The checklist the ring walks through; "at" is the overall percent where each phase starts.
+// The name is a function because the language can change while a view is on screen.
 const PHASES = [
-  { name: "Preparing this PC", at: 0 },
-  { name: "Getting macOS", at: 8 },
-  { name: "Installing macOS", at: 30 },
-  { name: "First start", at: 75 },
-  { name: "Finishing touches", at: 92 },
+  { name: () => t("wizard.phasePreparing", "Preparing this PC"), at: 0 },
+  { name: () => t("wizard.phaseGetting", "Getting macOS"), at: 8 },
+  { name: () => t("wizard.phaseInstalling", "Installing macOS"), at: 30 },
+  { name: () => t("wizard.phaseFirstStart", "First start"), at: 75 },
+  { name: () => t("wizard.phaseFinishing", "Finishing touches"), at: 92 },
 ];
 
 async function startInstall() {
@@ -218,7 +221,8 @@ async function poll() {
   ring.style.strokeDashoffset = indeterminate ? "390" : String(534 * (1 - pct / 100));
   if (indeterminate) document.getElementById("pct").textContent = "…";
   else animatePercent(pct);
-  document.getElementById("eta").textContent = s.title || "Working";
+  // s.title/s.detail are written by wsmd; the fallback is the wizard's own wording.
+  document.getElementById("eta").textContent = s.title || t("wizard.working", "Working");
   document.getElementById("detail").textContent = s.detail || "";
   // Recovery and first-run choices are handled automatically by the runtime.
   const phasePct = s.state === "downloading" ? 8 : s.state === "installing" ? 58 : s.state === "first_boot" ? 93 : s.state === "finishing" ? 97 : pct;
@@ -230,18 +234,31 @@ async function poll() {
   const err = document.getElementById("err");
   if (s.state === "failed") {
     err.innerHTML = "";
-    const box = document.createElement("div"); box.className = "err"; box.textContent = s.error || "Setup stopped.";
+    const box = document.createElement("div"); box.className = "err"; box.textContent = s.error || t("wizard.setupStopped", "Setup stopped.");
     err.appendChild(box);
-    const f = foot(["Try again", async () => { f.remove(); err.innerHTML = ""; await api("/api/setup/begin", { method: "POST", body: JSON.stringify({ runtime: S.runtime, license_accepted: true, retry: true }) }); poll(); }, true],
-                   ["Save diagnostic report", async () => { const r = await api("/api/diagnostics/export", { method: "POST" }); box.textContent = r.ok ? "Report saved to " + r.path : "Couldn't save the report."; }]);
+    const f = foot([t("wizard.tryAgain", "Try again"), async () => { f.remove(); err.innerHTML = ""; await api("/api/setup/begin", { method: "POST", body: JSON.stringify({ runtime: S.runtime, license_accepted: true, retry: true }) }); poll(); }, true],
+                   [t("wizard.saveReport", "Save diagnostic report"), async () => {
+                     const r = await api("/api/diagnostics/export", { method: "POST" });
+                     box.textContent = r.ok
+                       ? t("wizard.reportSaved", "Report saved to {path}", { path: r.path })
+                       : t("wizard.reportFailed", "Couldn't save the report.");
+                   }]);
     return;
   }
   if (s.state === "ready") { setTimeout(() => go("done"), 700); return; }
   S.timer = setTimeout(poll, 2000);
 }
 
-(async () => {
+// Draw the first view only after the catalog is in, so no English flash of the current step.
+WSM.i18n.ready.then(async () => {
   const s = await api("/api/setup/progress");
   if (s.state && s.state !== "idle" && s.state !== "failed" && s.state !== "ready") { S.accepted = true; go("install"); }
   else go(location.hash === "#done" ? "done" : "welcome");
-})();
+});
+
+// Switching language in the manager also applies here; redraw the step that is on screen.
+// The install view redraws itself from poll(), so it is left alone while it runs.
+document.addEventListener("wsm:language", () => {
+  if (S.step === "install") return;
+  go(S.step);
+});

@@ -3,6 +3,9 @@
 const API = location.origin.startsWith("http") ? location.origin : "http://127.0.0.1:17421";
 const $ = (id) => document.getElementById(id);
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+// User-visible text goes through WSM.i18n (see i18n.js): the English default travels with the key,
+// so a language without a catalog, or without that entry, still shows English.
+const t = (key, english, vars) => WSM.i18n.t(key, english, vars);
 
 const state = {
   apps: [], runtime: "unknown", setup: null, busy: new Set(), running: new Set(),
@@ -133,7 +136,9 @@ function syncTileState(node, app) {
   const running = state.running.has(app.name);
   node.toggleAttribute("data-busy", busy);
   node.toggleAttribute("data-running", running && !busy);
-  const note = busy ? "Opening…" : running ? "Open" : app.requires_arm64_translation ? "Apple silicon only" : "";
+  const note = busy ? t("tile.opening", "Opening…")
+    : running ? t("tile.open", "Open")
+    : app.requires_arm64_translation ? t("tile.appleSilicon", "Apple silicon only") : "";
   const el = node.querySelector(".tile-note");
   if (el.textContent !== note) el.textContent = note;
 }
@@ -148,8 +153,8 @@ function installTile(job) {
     $("shelf").appendChild(node);
   }
   node.style.setProperty("--p", job.percent || 0);
-  node.querySelector(".tile-name").textContent = (job.file || "App").replace(/\.(dmg|pkg|mpkg|zip|tgz|tar|gz|app)$/i, "");
-  node.querySelector(".tile-note").textContent = job.stage || "Installing…";
+  node.querySelector(".tile-name").textContent = (job.file || t("tile.app", "App")).replace(/\.(dmg|pkg|mpkg|zip|tgz|tar|gz|app)$/i, "");
+  node.querySelector(".tile-note").textContent = job.stage || t("tile.installing", "Installing…");
 }
 
 function renderApps() {
@@ -186,9 +191,9 @@ function renderApps() {
       s = document.createElement("button");
       s.className = "tile suggest-tile";
       s.dataset.builtin = b.id;
-      s.innerHTML = `<span class="tile-icon">${b.icon}</span><span class="tile-name"></span><span class="tile-note">Built into macOS · Add</span>`;
+      s.innerHTML = `<span class="tile-icon">${b.icon}</span><span class="tile-name"></span><span class="tile-note">${t("tile.builtIn", "Built into macOS · Add")}</span>`;
       s.querySelector(".tile-name").textContent = b.name;
-      s.title = `Add ${b.name} to your apps`;
+      s.title = t("tile.addBuiltinTitle", "Add {name} to your apps", { name: b.name });
       s.onclick = () => addBuiltin(b);
     }
     shelf.appendChild(s);
@@ -201,7 +206,7 @@ function renderApps() {
     add.className = "tile add-tile";
     add.style.setProperty("--i", state.apps.length);
     add.innerHTML = `<span class="tile-icon"><span class="add-box"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span></span>
-                     <span class="tile-name">Add app</span><span class="tile-note">or drop a file</span>`;
+                     <span class="tile-name">${t("tile.addApp", "Add app")}</span><span class="tile-note">${t("tile.orDrop", "or drop a file")}</span>`;
     add.onclick = addApp;
   }
   shelf.appendChild(add);
@@ -212,8 +217,8 @@ async function openApp(app) {
   state.busy.add(app.id); renderApps();
   try {
     const r = await api("/api/apps/launch", { method: "POST", body: app.id });
-    if (r.ok === false) toast(r.error || `${app.name} couldn't open.`, "bad");
-  } catch { toast("WSM's background service isn't responding. Close and reopen WSM.", "bad"); }
+    if (r.ok === false) toast(r.error || t("toast.couldNotOpen", "{name} couldn't open.", { name: app.name }), "bad");
+  } catch { toast(t("toast.backgroundDown", "WSM's background service isn't responding. Close and reopen WSM."), "bad"); }
   // Keep bouncing until its window shows up (or give up after a while).
   const t0 = Date.now();
   const wait = setInterval(() => {
@@ -254,12 +259,12 @@ const BUILTIN_APPS = [
 ];
 
 async function addBuiltin(b) {
-  if (state.install && state.install.running) { toast("Another app is being added. One moment."); return; }
+  if (state.install && state.install.running) { toast(t("toast.anotherInstall", "Another app is being added. One moment.")); return; }
   let r;
   try { r = await api("/api/apps/add-builtin", { method: "POST", body: b.path }); }
-  catch { toast("WSM's background service isn't responding. Close and reopen WSM.", "bad"); return; }
-  if (!r.ok) { toast(r.error || `Couldn't add ${b.name}.`, "bad"); return; }
-  state.install = { running: true, job: r.job, percent: 5, stage: "Getting ready", file: b.path.split("/").pop() };
+  catch { toast(t("toast.backgroundDown", "WSM's background service isn't responding. Close and reopen WSM."), "bad"); return; }
+  if (!r.ok) { toast(r.error || t("toast.couldNotAdd", "Couldn't add {name}.", { name: b.name }), "bad"); return; }
+  state.install = { running: true, job: r.job, percent: 5, stage: t("tile.gettingReady", "Getting ready"), file: b.path.split("/").pop() };
   renderApps();
   pollInstall();
 }
@@ -268,9 +273,9 @@ async function installFile(path) {
   const name = path.split(/[\\/]/).pop();
   let r;
   try { r = await api("/api/apps/install", { method: "POST", body: path }); }
-  catch { toast("WSM's background service isn't responding. Close and reopen WSM.", "bad"); return; }
-  if (!r.ok) { toast(r.error || `Couldn't install ${name}.`, "bad"); return; }
-  state.install = { running: true, job: r.job, percent: 2, stage: "Getting ready", file: name };
+  catch { toast(t("toast.backgroundDown", "WSM's background service isn't responding. Close and reopen WSM."), "bad"); return; }
+  if (!r.ok) { toast(r.error || t("toast.couldNotInstall", "Couldn't install {name}.", { name }), "bad"); return; }
+  state.install = { running: true, job: r.job, percent: 2, stage: t("tile.gettingReady", "Getting ready"), file: name };
   renderApps();
   pollInstall();
 }
@@ -291,13 +296,13 @@ async function pollInstall() {
         const names = s.apps.map((a) => a.name).join(", ");
         if (s.opens === false) {
           // Picked up by itself (an App Store download): it's in the library and Start menu now.
-          toast(`${names} was added to your apps.`, "ok");
+          toast(t("toast.added", "{names} was added to your apps.", { names }), "ok");
         } else {
-          toast(`${names} is installed and opening.`, "ok");
+          toast(t("toast.installedOpening", "{names} is installed and opening.", { names }), "ok");
           s.apps.forEach((a) => state.busy.add(a.id));
           setTimeout(() => s.apps.forEach((a) => { state.busy.delete(a.id); renderApps(); }), 8000);
         }
-      } else toast(s.error || "Couldn't install the app.", "bad");
+      } else toast(s.error || t("toast.installFailed", "Couldn't install the app."), "bad");
       await refreshApps();
     }
     if (s.done) state.lastJobSeen = s.job;
@@ -318,17 +323,19 @@ window.chrome?.webview?.addEventListener("message", (e) => {
     if (e.data.ok) {
       $("runtime-password").value = e.data.password;
       $("runtime-password").type = "text";
-      $("show-runtime-password").textContent = "Hide";
+      $("show-runtime-password").textContent = t("password.hide", "Hide");
       message.textContent = "";
-    } else message.textContent = e.data.message || "Password is unavailable.";
+    } else message.textContent = e.data.message || t("password.unavailable", "Password is unavailable.");
   } else if (e.data.action === "set") {
     $("save-runtime-password").disabled = false;
-    message.textContent = e.data.ok ? "Password updated." : (e.data.message || "Password could not be changed.");
+    message.textContent = e.data.ok
+      ? t("password.updated", "Password updated.")
+      : (e.data.message || t("password.couldNotChange", "Password could not be changed."));
     if (e.data.ok) {
       $("new-runtime-password").value = ""; $("confirm-runtime-password").value = "";
       $("password-change-form").hidden = true;
       $("runtime-password").value = ""; $("runtime-password").type = "password";
-      $("show-runtime-password").textContent = "Show";
+      $("show-runtime-password").textContent = t("password.show", "Show");
     }
   }
 });
@@ -344,7 +351,7 @@ document.addEventListener("drop", (e) => {
   const files = e.dataTransfer?.files;
   if (files?.length && window.chrome?.webview?.postMessageWithAdditionalObjects)
     window.chrome.webview.postMessageWithAdditionalObjects("install", files);
-  else if (files?.length) toast("Drop files on the WSM window to install them.");
+  else if (files?.length) toast(t("toast.dropFiles", "Drop files on the WSM window to install them."));
 });
 
 // ---------- context menu ----------
@@ -370,7 +377,7 @@ $("menu").addEventListener("click", async (e) => {
       await new Promise((r) => setTimeout(r, 300));
     }
     await api("/api/apps/remove", { method: "POST", body: app.id });
-    toast(`Uninstalled ${app.name}.`);
+    toast(t("toast.uninstalled", "Uninstalled {name}.", { name: app.name }));
     refreshApps();
   }
 });
@@ -385,7 +392,7 @@ function setSettings(open) {
   if (open) { $("close-settings").focus(); refreshAutoStart(); refreshUsbDevices(); }
   else {
     $("runtime-password").value = ""; $("runtime-password").type = "password";
-    $("show-runtime-password").textContent = "Show";
+    $("show-runtime-password").textContent = t("password.show", "Show");
     $("new-runtime-password").value = ""; $("confirm-runtime-password").value = "";
     $("password-change-form").hidden = true; $("password-message").textContent = "";
   }
@@ -412,7 +419,13 @@ languageSelect.onchange = async () => {
   await WSM.i18n.setLanguage(languageSelect.value);
   fillLanguages();
 };
-document.addEventListener("wsm:language", () => { renderStatus(); renderApps(); });
+document.addEventListener("wsm:language", () => {
+  // Tiles created by renderApps keep their own text, so drop the generated ones and let the next
+  // render build them in the new language.
+  document.querySelectorAll(".suggest-tile, .add-tile").forEach((n) => n.remove());
+  renderStatus();
+  renderApps();
+});
 WSM.i18n.ready.then(() => { fillLanguages(); renderStatus(); renderApps(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") { hideMenu(); setSettings(false); } });
 
@@ -426,77 +439,82 @@ $("rt-toggle").onclick = async () => {
   refreshRuntime();
 };
 $("rt-stop").onclick = async () => {
-  if (!confirm("Shut down macOS? Open Mac apps will close.")) return;
+  if (!confirm(t("confirm.shutdown", "Shut down macOS? Open Mac apps will close."))) return;
   const r = await api("/api/vm/stop", { method: "POST" });
-  if (!r.ok) toast(r.error || "Couldn't shut down the runtime.", "bad");
+  if (!r.ok) toast(r.error || t("toast.couldNotShutdown", "Couldn't shut down the runtime."), "bad");
   refreshRuntime();
 };
 async function refreshAutoStart() {
   try {
     const r = await api("/api/settings/auto-start");
-    const b = $("auto-start-toggle"); b.setAttribute("aria-pressed", String(!!r.enabled)); b.textContent = r.enabled ? "On" : "Off";
-  } catch { toast("Couldn't read startup settings.", "bad"); }
+    const b = $("auto-start-toggle"); b.setAttribute("aria-pressed", String(!!r.enabled));
+    b.textContent = r.enabled ? t("settings.on", "On") : t("settings.off", "Off");
+  } catch { toast(t("toast.couldNotReadStartup", "Couldn't read startup settings."), "bad"); }
 }
 $("auto-start-toggle").onclick = async () => {
   const b = $("auto-start-toggle"); const enabled = b.getAttribute("aria-pressed") !== "true";
   b.disabled = true;
   try {
     const r = await api("/api/settings/auto-start", { method: "POST", body: enabled ? "on" : "off" });
-    if (!r.ok) toast("Couldn't change startup settings.", "bad");
+    if (!r.ok) toast(t("toast.couldNotChangeStartup", "Couldn't change startup settings."), "bad");
     await refreshAutoStart();
-  } catch { toast("Couldn't change startup settings.", "bad"); }
+  } catch { toast(t("toast.couldNotChangeStartup", "Couldn't change startup settings."), "bad"); }
   finally { b.disabled = false; }
 };
 async function refreshUsbDevices() {
   const list = $("usb-devices");
-  list.textContent = "Looking for Apple USB devices…";
+  list.textContent = t("usb.scanning", "Looking for Apple USB devices…");
   try {
     const r = await api("/api/usb/devices");
-    if (!r.ok) { list.textContent = r.error || "USB support is unavailable."; return; }
+    if (!r.ok) { list.textContent = r.error || t("usb.unavailable", "USB support is unavailable."); return; }
     list.replaceChildren();
-    if (!r.devices.length) { list.textContent = "No Apple USB devices found."; return; }
+    if (!r.devices.length) { list.textContent = t("usb.none", "No Apple USB devices found."); return; }
     for (const d of r.devices) {
       const row = document.createElement("div"); row.className = "row";
       const name = document.createElement("span");
-      name.textContent = `Apple USB device · ${d.product.toString(16).padStart(4, "0")} · ${d.bus}:${d.address}`;
+      name.textContent = t("usb.row", "Apple USB device · {vid} · {bus}:{addr}", {
+        vid: d.product.toString(16).padStart(4, "0"), bus: d.bus, addr: d.address,
+      });
       const button = document.createElement("button"); button.className = "btn";
-      button.textContent = d.attached ? "Disconnect" : "Connect";
+      button.textContent = d.attached ? t("usb.disconnect", "Disconnect") : t("usb.connect", "Connect");
       button.onclick = async () => {
         button.disabled = true;
         try {
           const result = await api(d.attached ? "/api/usb/detach" : "/api/usb/attach", {
             method: "POST", body: `${d.bus} ${d.address} ${d.product}`
           });
-          if (!result.ok) toast(result.error || "Couldn't change USB connection.", "bad");
-        } catch { toast("Couldn't change USB connection.", "bad"); }
+          if (!result.ok) toast(result.error || t("toast.couldNotUsb", "Couldn't change USB connection."), "bad");
+        } catch { toast(t("toast.couldNotUsb", "Couldn't change USB connection."), "bad"); }
         await refreshUsbDevices();
       };
       row.append(name, button); list.appendChild(row);
     }
-  } catch { list.textContent = "Couldn't list USB devices."; }
+  } catch { list.textContent = t("toast.couldNotListUsb", "Couldn't list USB devices."); }
 }
 $("usb-refresh").onclick = refreshUsbDevices;
 $("open-shared").onclick = () => api("/api/fs/open", { method: "POST" });
 $("export-report").onclick = async () => {
   const r = await api("/api/diagnostics/export", { method: "POST" });
-  toast(r.ok ? `Report saved to ${r.path}` : "Couldn't save the report.", r.ok ? "ok" : "bad");
+  toast(r.ok
+    ? t("toast.reportSaved", "Report saved to {path}", { path: r.path })
+    : t("toast.reportFailed", "Couldn't save the report."), r.ok ? "ok" : "bad");
 };
 $("show-runtime-password").onclick = () => {
   const input = $("runtime-password");
-  if (input.type === "text") { input.value = ""; input.type = "password"; $("show-runtime-password").textContent = "Show"; return; }
-  if (!window.chrome?.webview) { $("password-message").textContent = "Open WSM Manager to view the runtime password."; return; }
+  if (input.type === "text") { input.value = ""; input.type = "password"; $("show-runtime-password").textContent = t("password.show", "Show"); return; }
+  if (!window.chrome?.webview) { $("password-message").textContent = t("password.openView", "Open WSM Manager to view the runtime password."); return; }
   window.chrome.webview.postMessage("runtime-password:get");
 };
 $("change-runtime-password").onclick = () => { $("password-change-form").hidden = !$("password-change-form").hidden; };
 $("save-runtime-password").onclick = () => {
   const value = $("new-runtime-password").value;
   const message = $("password-message");
-  if (value !== $("confirm-runtime-password").value) { message.textContent = "Passwords do not match."; return; }
+  if (value !== $("confirm-runtime-password").value) { message.textContent = t("password.mismatch", "Passwords do not match."); return; }
   if (value.length < 8 || value.length > 128 || !/^[\x20-\x7e]+$/.test(value)) {
-    message.textContent = "Use 8–128 standard printable characters."; return;
+    message.textContent = t("password.rule", "Use 8–128 standard printable characters."); return;
   }
-  if (!window.chrome?.webview) { message.textContent = "Open WSM Manager to change the password."; return; }
-  $("save-runtime-password").disabled = true; message.textContent = "Changing password…";
+  if (!window.chrome?.webview) { message.textContent = t("password.openChange", "Open WSM Manager to change the password."); return; }
+  $("save-runtime-password").disabled = true; message.textContent = t("password.changing", "Changing password…");
   window.chrome.webview.postMessage("runtime-password:set:" + value);
 };
 $("add-app").onclick = addApp;
@@ -525,9 +543,10 @@ async function refreshRuntime() {
     state.running = new Set(Array.isArray(wins) ? wins.map((w) => w.title) : []);
     if (vm.ram_mb) {
       const used = vm.working_set_mb || 0;
+      const total = (vm.ram_mb / 1024).toFixed(0);
       $("rt-mem").textContent = used
-        ? `${(used / 1024).toFixed(1)} GB in use of ${(vm.ram_mb / 1024).toFixed(0)} GB`
-        : `Up to ${(vm.ram_mb / 1024).toFixed(0)} GB while Mac apps are open`;
+        ? t("mem.inUse", "{used} GB in use of {total} GB", { used: (used / 1024).toFixed(1), total })
+        : t("mem.upTo", "Up to {total} GB while Mac apps are open", { total });
       $("rt-meter").style.width = `${Math.min(100, (used / vm.ram_mb) * 100).toFixed(0)}%`;
     }
   } catch { state.runtime = "unknown"; }
@@ -540,19 +559,23 @@ async function checkStorage() {
   let s; try { s = await api("/api/system/storage"); } catch { return; }
   if (!s || !s.drive) return;
   $("storage-row").hidden = false;
+  const kind = s.bus === "nvme" ? t("storage.kindNvme", " (NVMe SSD)") : s.bus === "usb" ? t("storage.kindUsb", " (USB drive)") : "";
   $("storage-note").textContent = s.slow
-    ? `The runtime is on a hard disk (${s.drive}). Mac apps start much faster from an SSD.`
-    : `The runtime is on ${s.drive}${s.bus === "nvme" ? " (NVMe SSD)" : s.bus === "usb" ? " (USB drive)" : ""}.`;
+    ? t("storage.slow", "The runtime is on a hard disk ({drive}). Mac apps start much faster from an SSD.", { drive: s.drive })
+    : t("storage.on", "The runtime is on {drive}{kind}.", { drive: s.drive, kind });
   let seen = false; try { seen = sessionStorage.getItem("wsm-slow-disk") === "1"; } catch {}
   if (s.slow && !seen) {
-    toast(`Mac apps are on a hard disk (${s.drive}), so they'll start slowly. An SSD makes them start in seconds.`);
+    toast(t("storage.slowToast", "Mac apps are on a hard disk ({drive}), so they'll start slowly. An SSD makes them start in seconds.", { drive: s.drive }));
     try { sessionStorage.setItem("wsm-slow-disk", "1"); } catch {}
   }
 }
 
 $("free-space").onclick = async () => {
   const r = await api("/api/vm/compact", { method: "POST" }).catch(() => null);
-  toast(r && r.ok ? "WSM will free up space the next time no Mac app is open for a few minutes." : "Couldn't schedule that. Try again.", r && r.ok ? "ok" : "bad");
+  toast(r && r.ok
+    ? t("storage.compactOk", "WSM will free up space the next time no Mac app is open for a few minutes.")
+    : t("storage.compactFailed", "Couldn't schedule that. Try again."),
+    r && r.ok ? "ok" : "bad");
 };
 
 refreshApps();
